@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Link Airlock demo</title>
+<meta name="claude:search" content="A player for recorded malware sandbox runs. Pick a phishing email link and watch it open on a disposable virtual computer: files get locked, a ransom message appears, a fake login takes a made-up password, while a list shows each action and what was stopped. Dark green stage with a red-framed screen. Also: malware detonation, link sandbox, browser isolation.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@700&family=Inter:wght@400;600&display=swap">
+<style>
+:root { color-scheme:light dark; --top:#00463c; --lime:#e6f5c8; --bg:light-dark(#fff,#0c1a17); --ink:light-dark(#12241f,#e9f1ed); --soft:light-dark(#51635c,#a6b8b0); --line:light-dark(#cfdad4,#2f463e); --bad:light-dark(#b8301c,#ff8f7b); --good:light-dark(#00664f,#8fdcc0) }
+:root[data-theme=light] { color-scheme:light } :root[data-theme=dark] { color-scheme:dark }
+* { box-sizing:border-box; min-width:0 }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.55 Inter,system-ui,sans-serif; overflow-x:clip }
+.band { padding:clamp(28px,4vw,56px) max(20px,calc((100vw - 1160px)/2)) }
+.top { background:var(--top); color:#fff }
+h1, h2, .verdict { font-family:'Inter Tight',Inter,sans-serif; line-height:1.1; text-wrap:balance; margin:0 0 14px }
+h1 { font-size:clamp(2rem,4.4vw,3rem); max-width:19em } h2 { font-size:1.75rem }
+p { max-width:68ch; margin:0 0 18px }   .hide { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) } .soft { color:var(--soft) } .note { color:var(--lime) }
+label { display:block; font-weight:600; margin-bottom:6px }
+.controls { display:grid; grid-template-columns:1fr auto; gap:12px; align-items:end; margin:22px 0 10px }
+select, button { font:inherit; min-height:46px; border-radius:6px; padding:9px 18px; border:0 } select { width:100%; background:#fff; color:#12241f }
+button { background:var(--lime); color:#00463c; font-weight:600; cursor:pointer; min-width:8.5em }
+input[type=range] { width:100%; height:28px; margin:0 0 12px; accent-color:#e6f5c8 }
+:focus-visible { outline:3px solid #ff6f59; outline-offset:2px }
+.stage { display:grid; grid-template-columns:1.55fr 1fr; gap:24px; align-items:stretch }
+.vm { border:4px solid #ff6f59; border-radius:10px; overflow:hidden; background:#fff; color:#12241f; align-self:start }
+.name { background:#ff6f59; color:#2b0a04; font-weight:600; padding:4px 14px 7px }
+.bar { background:#d9e4df; padding:8px 14px; font:14px/1.5 ui-monospace,monospace; overflow-wrap:anywhere }
+#view { aspect-ratio:1000/557; background:#fff } #view img { display:block; width:100%; height:100%; object-fit:cover; object-position:left top }
+#view.off { background:#050b09; color:#a6b8b0; display:grid; place-content:center; text-align:center; font-size:20px; padding:20px }
+.log { position:relative; min-height:300px } #log { position:absolute; inset:0; overflow-y:auto; margin:0; padding:0; list-style:none }
+#log li { padding:8px 0; border-top:1px solid #3c7469; overflow-wrap:anywhere } #log li:first-child { border:0 }
+#log .bad { color:#ffb3a5 } #log .stopped::after { content:"Stopped"; margin-left:8px; background:var(--lime); color:#00463c; font-weight:600; font-size:14px; padding:1px 8px; border-radius:4px }
+.mine { margin-top:20px; background:#fff; color:#12241f; border-radius:8px; padding:14px 18px; display:grid; grid-template-columns:auto 1fr auto; gap:10px 24px; align-items:center }
+.mine ul { list-style:none; display:flex; flex-wrap:wrap; gap:4px 18px; margin:0; padding:0; font-size:15px } .mine strong:last-child { color:#00664f }
+#end { margin-top:20px; min-height:9.5em } #end[hidden] { display:block; visibility:hidden } #end ul { margin:6px 0 0; padding-left:20px }
+.verdict { font-size:2rem; margin:0 0 4px } .block { color:#ff8f7b } .allow, .warn { color:var(--lime) }
+.miss { background:#ff6f59; color:#2b0a04; padding:10px 14px; border-radius:6px; margin-top:12px }
+.how { display:grid; grid-template-columns:repeat(4,1fr); gap:24px; margin:22px 0 52px } .how b { display:block; margin-bottom:4px }
+.how div { border-top:3px solid var(--good); padding-top:12px }
+table { border-collapse:collapse; width:100%; margin:18px 0 22px } td, th { text-align:left; padding:11px 12px 11px 0; border-bottom:1px solid var(--line); vertical-align:top }
+.b { color:var(--bad); font-weight:600 } .a { color:var(--good); font-weight:600 }
+@media (max-width:800px) { .stage { grid-template-columns:1fr } .log { min-height:250px } .mine { grid-template-columns:1fr } .how { grid-template-columns:1fr 1fr } }
+@media (max-width:600px) { .controls { grid-template-columns:1fr } table { font-size:14px } }
+</style>
+</head>
+<body>
+<section class="band top">
+  <h1>Watch malware run where it can't hurt you</h1>
+  <p>Link Airlock opens suspicious email links on a separate, disposable computer inside your own. The attack runs there, the tool watches, and then that computer is erased.</p>
+  <div class="controls">
+    <div><label for="pick">Choose a link from an email</label><select id="pick"></select></div>
+    <button type="button" id="play">Play</button>
+  </div>
+  <label for="seek" class="hide">Position in the recording</label><input type="range" id="seek" min="0" value="0">
+  <div class="stage">
+    <div class="vm"><div class="name">Virtual computer</div><div class="bar" id="where"></div><div id="view"></div></div>
+    <div class="log"><ol id="log" tabindex="0" aria-label="What happened"></ol></div>
+  </div>
+  <div class="mine"><strong>Your computer</strong><ul id="files"></ul><strong id="mine"></strong></div>
+  <div id="end" aria-live="polite" hidden></div>
+  <p class="note" style="margin:18px 0 0">These are recordings of real runs, sped up. The malware is a harmless stand-in that locks or reads decoy files only, and the websites are practice sites with fictional names. This page opens no links and runs no malware itself.</p>
+</section>
+<section class="band">
+  <h2>What keeps the page contained</h2>
+  <div class="how">
+    <div><b>Its own computer</b>Separate memory and its own operating system, started fresh for each link.</div>
+    <div><b>Nothing can be saved</b>Its system disk is read-only. Anything a page writes sits in its memory and is erased at switch-off.</div>
+    <div><b>Nothing to steal</b>Your files, passwords and settings are not on it.</div>
+    <div><b>One guarded exit</b>It cannot reach your computer or network. A filter lets it load websites and refuses internal addresses.</div>
+  </div>
+  <p>An automated test takes full administrator control inside the virtual computer and tries to change its disks, reach the main computer and connect to the internet directly. Every attempt fails.</p>
+  <p>No isolation is perfect. Flaws that let attackers break out of virtual machines are rare but real, so the virtual computer also runs inside a second locked-down box.</p>
+  <h2 id="score"></h2>
+  <table><thead><tr><th>Link</th><th>Kind</th><th>Result</th></tr></thead><tbody id="rows"></tbody></table>
+  <p>The practice sites and the rules were written together, so this shows how the tool behaves. It is not a detection rate for real phishing, and the tool has not yet been run on live websites.</p>
+  <p>The original runs took over a minute each, because the machine that made them had no hardware support for virtual machines and had to emulate one.</p>
+</section>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+{
+const { runs, files } = JSON.parse(document.getElementById('data').textContent);
+const $ = id => document.getElementById(id);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const RESULT = { block: 'Blocked', warn: 'Warning', allow: 'Allowed' };
+let run, at = 0, timer = null;
+
+function draw() {
+  const seen = run.beats.slice(0, at + 1), picture = seen.findLast(b => b.image), last = seen[at], view = $('view');
+  view.className = last.off ? 'off' : '';
+  if (last.off) { view.textContent = 'Switched off. Everything on it is gone.'; $('where').textContent = 'Erased'; }
+  else if (picture) {
+    const img = view.querySelector('img') ?? el('img');
+    img.src = 'data:image/jpeg;base64,' + picture.image; img.alt = 'Screen of the virtual computer: ' + picture.where;
+    if (!img.isConnected) view.replaceChildren(img);
+    $('where').textContent = picture.where;
+  } else { view.replaceChildren(); $('where').textContent = 'Starting'; }
+  $('log').replaceChildren(...seen.filter(b => b.line).map(b => el('li', b.line, b.tone)));
+  $('log').scrollTop = $('log').scrollHeight;
+  $('seek').value = at;
+  $('end').hidden = at < run.beats.length - 1;
+}
+function stop() { clearInterval(timer); timer = null; $('play').textContent = at < run.beats.length - 1 ? 'Play' : 'Watch again'; }
+function play() {
+  if (at >= run.beats.length - 1) at = 0;
+  draw(); $('play').textContent = 'Pause';
+  clearInterval(timer);
+  timer = setInterval(() => { at++; draw(); if (at >= run.beats.length - 1) stop(); }, 1000);
+}
+function choose(start) {
+  run = runs[$('pick').value]; at = 0; $('seek').max = run.beats.length - 1;
+  $('mine').textContent = run.host_files_unchanged ? 'All 6 files unchanged' : 'Files changed';
+  const end = $('end'); end.replaceChildren(el('div', RESULT[run.action], 'verdict ' + run.action));
+  if (run.reasons.length) { const ul = el('ul'); run.reasons.forEach(([, s]) => ul.append(el('li', s))); end.append(ul); }
+  else end.append(el('div', 'Nothing harmful was seen.'));
+  if (run.phishing && run.action !== 'block') end.append(el('div', 'This attack got through. The page shows its fake login only after a mouse moves, and nobody moves a mouse there.', 'miss'));
+  if (start && !matchMedia('(prefers-reduced-motion:reduce)').matches) play();
+  else { at = run.beats.length - 1; stop(); draw(); }
+}
+$('files').replaceChildren(...files.map(f => el('li', f)));
+for (const [label, want] of [['Runs malware', r => r.ran], ['Other phishing', r => r.phishing && !r.ran], ['Legitimate', r => !r.phishing]]) {
+  const g = el('optgroup'); g.label = label;
+  runs.forEach((r, i) => { if (want(r)) { const o = el('option', r.name); o.value = i; g.append(o); } });
+  $('pick').append(g);
+}
+$('pick').value = runs.findIndex(r => r.ran);
+$('pick').addEventListener('change', () => { choose(true); hot?.snapshot(() => ({ pick: $('pick').value })); });
+$('play').addEventListener('click', () => timer ? stop() : play());
+$('seek').addEventListener('input', () => { at = +$('seek').value; stop(); draw(); });
+const hot = window.claude?.hot;
+hot?.ready?.(d => { if (d?.pick && runs[d.pick]) { $('pick').value = d.pick; choose(true); } });
+choose(true);
+const bad = runs.filter(r => r.phishing), fine = runs.filter(r => !r.phishing), n = l => l.filter(r => r.action === 'block').length;
+$('score').textContent = `${n(bad)} of ${bad.length} practice attacks blocked, ${n(fine)} of ${fine.length} legitimate links blocked`;
+for (const r of runs) {
+  const tr = el('tr'), first = el('td');
+  first.append(el('strong', r.name), el('div', r.about, 'soft'));
+  tr.append(first, el('td', r.phishing ? 'Phishing' : 'Legitimate'), el('td', RESULT[r.action], (r.action === 'block') === r.phishing ? 'a' : 'b'));
+  $('rows').append(tr);
+}
+}
+</script></body></html>
